@@ -1,0 +1,50 @@
+{
+  "version": 2,
+  "templates": [
+    {
+      "id": "sunday",
+      "name": "Воскресное служение",
+      "common": {
+        "title": "Воскресное служение. МРО Церковь Христиан Веры Евангельской в Г. Липецке",
+        "description": "RuTube - https://rutube.ru/channel/8403872/\nVK Видео - https://vkvideo.ru/@mro_tskhwe\nYouTube - https://www.youtube.com/channel/UC3iZZ3PoemHTfzOsF-jO2aw\n\nМестная Религиозная Организация Церковь Христиан Веры Евангельской в Г. Липецке находится по адресу: г. Липецк, ул. Индустриальная дом 87",
+        "cover": "assets/sunday-service.jpg",
+        "start_time": "10:00",
+        "access": "public",
+        "chat": true,
+        "comments": true
+      },
+      "youtube": {
+        "stream_id": "3iZZ3PoemHTfzOsF-jO2aw1771603362912993",
+        "auto_start": false,
+        "auto_stop": true,
+        "monitor_stream": true,
+        "record_from_start": true,
+        "category_id": "22",
+        "tags": [],
+        "enable_dvr": true,
+        "enable_embed": true,
+        "projection": "rectangular",
+        "self_declared_made_for_kids": false
+      },
+      "vk": {
+        "group_id": 226905947,
+        "category": "",
+        "preview": true,
+        "wallpost": true,
+        "notify": true,
+        "record": true,
+        "native_fields": {}
+      },
+      "rutube": {
+        "category": "Религия",
+        "category_id": 63,
+        "hidden": false,
+        "auto_start": true,
+        "save_stream": true,
+        "chat": true,
+        "comments": true,
+        "permanent_key": true
+      }
+    }
+  ]
+}
