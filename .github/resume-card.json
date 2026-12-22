@@ -2,7 +2,7 @@
   "name": "StreamPlanner",
   "summary": {
     "en": "Stream card creation and scheduled go-live automation for YouTube, VK Video and RUTUBE with VK stream-key sync in OBS.",
-    "ru": "Создание карточек и автоматический выход в эфир по расписанию на YouTube, VK Video и RUTUBE с обновлением ключа VK в OBS."
+    "ru": "Создание карточек трансляций и автоматический выход их в эфир по расписанию на YouTube, VK Video и RUTUBE с обновлением ключа VK в OBS."
   },
   "downloadLine": {
     "en": "multi-platform live cards and go-live automation, YouTube Data API v3, OBS WebSocket",
