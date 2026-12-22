@@ -1,0 +1,29 @@
+{
+  "name": "StreamPlanner",
+  "summary": {
+    "en": "Stream card creation and scheduled go-live automation for YouTube, VK Video and RUTUBE with VK stream-key sync in OBS.",
+    "ru": "Создание карточек и автоматический выход в эфир по расписанию на YouTube, VK Video и RUTUBE с обновлением ключа VK в OBS."
+  },
+  "downloadLine": {
+    "en": "multi-platform live cards and go-live automation, YouTube Data API v3, OBS WebSocket",
+    "ru": "автоматизация трансляций на YouTube, VK Video и RUTUBE, YouTube Data API v3"
+  },
+  "highlights": [
+    {
+      "en": "Unified LivePlatform adapter protocol orchestrates YouTube Data API v3 (OAuth refresh, liveBroadcasts.transition), VK Video and RUTUBE from one template without duplicate cards.",
+      "ru": "Единый протокол адаптеров LivePlatform объединяет YouTube Data API v3 (OAuth refresh, liveBroadcasts.transition), VK Video и RUTUBE в создании карточек из шаблона без дублей."
+    },
+    {
+      "en": "Updates temporary VK keys in OBS multi-RTMP config with atomic file replace and safe OBS restart only when offline; pairs native timers with a Windows go-live job.",
+      "ru": "Обновляет одноразовый ключ VK в конфиге multi-RTMP OBS атомарной заменой файла с перезапуском только вне эфира; совмещает нативные таймеры с задачей планировщика."
+    }
+  ],
+  "stack": [
+    "Python",
+    "OBS WebSocket",
+    "YouTube API",
+    "VK API",
+    "Tkinter",
+    "requests"
+  ]
+}
