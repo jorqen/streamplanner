@@ -5,17 +5,17 @@
     "ru": "Создание карточек трансляций и автоматический выход их в эфир по расписанию на YouTube, VK Video и RUTUBE с обновлением ключа VK в OBS."
   },
   "downloadLine": {
-    "en": "multi-platform live cards and go-live automation, YouTube Data API v3, OBS WebSocket",
-    "ru": "автоматизация трансляций на YouTube, VK Video и RUTUBE, YouTube Data API v3"
+    "en": "scheduled live-card go-live on YouTube, VK Video and RUTUBE, YouTube Data API v3, OBS WebSocket",
+    "ru": "выход карточек в эфир по расписанию на YouTube, VK Video и RUTUBE, YouTube Data API v3, OBS WebSocket"
   },
   "highlights": [
     {
-      "en": "Unified LivePlatform adapter protocol orchestrates YouTube Data API v3 (OAuth refresh, liveBroadcasts.transition), VK Video and RUTUBE from one template without duplicate cards.",
-      "ru": "Единый протокол адаптеров LivePlatform объединяет YouTube Data API v3 (OAuth refresh, liveBroadcasts.transition), VK Video и RUTUBE в создании карточек из шаблона без дублей."
+      "en": "Unified LivePlatform adapter protocol creates and orchestrates cards on YouTube Data API v3 (OAuth refresh, liveBroadcasts.transition), VK Video and RUTUBE from one template without duplicates.",
+      "ru": "Единый протокол адаптеров LivePlatform создаёт и ведёт карточки из одного шаблона без дублей на YouTube (Data API v3, OAuth refresh, liveBroadcasts.transition), VK Video и RUTUBE."
     },
     {
-      "en": "Updates temporary VK keys in OBS multi-RTMP config with atomic file replace and safe OBS restart only when offline; pairs native timers with a Windows go-live job.",
-      "ru": "Обновляет одноразовый ключ VK в конфиге multi-RTMP OBS атомарной заменой файла с перезапуском только вне эфира; совмещает нативные таймеры с задачей планировщика."
+      "en": "Atomically updates one-time VK keys in OBS multi-RTMP config with backup, restarting OBS only if running, off air and key changed; uses obs-websocket for status checks.",
+      "ru": "Атомарно обновляет одноразовые ключи VK в конфиге OBS multi-RTMP с бэкапом, перезапуская OBS только если он запущен, вне эфира и ключ изменился; статус проверяет через obs-websocket."
     }
   ],
   "stack": [
