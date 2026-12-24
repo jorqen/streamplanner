@@ -2,8 +2,8 @@
 """Локальная склейка сегментов записи OBS без перекодирования (ffmpeg concat + -c copy).
 
 Использование:
-  python tools/assemble_recording.py --since "2026-12-20 10:00" --output "C:/Users/Админ/Videos/service-2026-12-20.mkv"
-  python tools/assemble_recording.py --include-active --output "C:/Users/Админ/Videos/draft.mkv"
+  python tools/assemble_recording.py --since "2026-12-20 10:00" --output "D:/Записи OBS/service-2026-12-20.mkv"
+  python tools/assemble_recording.py --include-active --output "D:/Записи OBS/draft.mkv"
 """
 import argparse
 import datetime as dt
@@ -15,7 +15,7 @@ import time
 
 import imageio_ffmpeg
 
-VIDEOS_DIR = os.path.join(os.path.expanduser("~"), "Videos")
+VIDEOS_DIR = r"D:\Записи OBS"
 
 
 def find_segments(videos_dir, since=None, include_active=False, now=None, exclude=None):

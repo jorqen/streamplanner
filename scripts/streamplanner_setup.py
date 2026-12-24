@@ -3,9 +3,8 @@
 
 Команда create:
   1. Создаёт карточки YouTube, VK и RUTUBE (или берёт уже сохранённые ID на
-     это же время из app-state.json) — только по API.
-  2. Сохраняет ID в app-state.json (в браузере страницы открываются только по
-     явному флагу --open-studio).
+     это же время из app-state.json) — только по API, браузер не открывается.
+  2. Сохраняет ID в app-state.json и печатает ссылки на карточки в журнал.
   3. При необходимости обновляет ключи OBS и ставит разовую задачу планировщика,
      которая в назначенное время запустит streamplanner_golive.py.
 
@@ -18,7 +17,6 @@ import os
 import subprocess
 import sys
 import tempfile
-import webbrowser
 
 import obs_targets
 import streamplanner_templates
@@ -152,13 +150,6 @@ def schedule_golive(when, task_name=None, runner=subprocess.run):
     return task_name
 
 
-def open_stream_cards(results, opener=webbrowser.open_new_tab):
-    for name in PLATFORM_ORDER:
-        info = results.get(name)
-        if info is not None:
-            opener(info.admin_url)
-
-
 def load_existing_event(path, template_id, when):
     """Уже созданные карточки для этого шаблона и времени (если есть)."""
     from streamplanner_core import BroadcastInfo
@@ -240,11 +231,6 @@ def run_create(args):
 
     if results:
         save_event(STATE_PATH, args.template, when, results)
-        if getattr(args, "open_studio", False):
-            try:
-                open_stream_cards(results)
-            except Exception as exc:
-                emit("Предупреждение: страницы студий не открылись — %s" % exc)
 
     status_event("obs", state="start")
     try:
@@ -292,8 +278,6 @@ def main():
     p = sub.add_parser("create", help="создать карточки и задачу автозапуска")
     p.add_argument("--template", required=True)
     p.add_argument("--when", required=True, help='дата/время "YYYY-MM-DD HH:MM"')
-    p.add_argument("--open-studio", action="store_true",
-                   help="открыть страницы студий в браузере (по умолчанию не открываются)")
     args = parser.parse_args()
     return run_create(args)
 

@@ -34,15 +34,6 @@ class TestState(unittest.TestCase):
             self.assertEqual(existing["youtube"].broadcast_id, "yt-1")
             self.assertEqual(existing["vk"].broadcast_id, "channel/sl_1")
 
-    def test_opens_cards_in_platform_order(self):
-        opened = []
-        setup.open_stream_cards({
-            "rutube": BroadcastInfo("rutube", "rt", "rt-url", True),
-            "youtube": BroadcastInfo("youtube", "yt", "yt-url", True),
-            "vk": BroadcastInfo("vk", "vk", "vk-url", True),
-        }, opener=opened.append)
-        self.assertEqual(opened, ["yt-url", "vk-url", "rt-url"])
-
 
 class TestGoliveTaskXml(unittest.TestCase):
     def test_xml_has_wake_and_missed_start(self):
@@ -88,48 +79,28 @@ class TestRunCreate(unittest.TestCase):
                 mock.patch.object(setup, "LOG_PATH", self.log_path), \
                 mock.patch.object(setup, "build_platforms", return_value=self.platforms), \
                 mock.patch("streamplanner_core.create_broadcasts", side_effect=create_side_effect), \
-                mock.patch.object(setup, "open_stream_cards") as cards, \
                 mock.patch.object(setup, "schedule_golive", return_value="task"), \
                 mock.patch.object(setup.obs_targets, "update_targets",
                                   return_value={"VK": "unchanged"}) as update, \
                 mock.patch.dict(os.environ, {"STREAMPLANNER_STATUS": "1" if status_env else "0"}), \
                 contextlib.redirect_stdout(buf):
             rc = setup.run_create(self._args())
-        return rc, buf.getvalue(), update, cards
+        return rc, buf.getvalue(), update
 
     def test_success_saves_state_and_schedules(self):
         info = BroadcastInfo("vk", "channel/sl_1", "admin", True)
-        rc, out, update, cards = self._run(lambda *a, **k: ({"vk": info}, {}))
+        rc, out, update = self._run(lambda *a, **k: ({"vk": info}, {}))
         self.assertEqual(rc, 0)
         self.assertIn('"step": "obs", "state": "done"', out)
         self.assertIn('"step": "task", "state": "done"', out)
         self.assertIn('"step": "finish", "ok": true', out)
         update.assert_called_once_with({"VK": ("rtmp://srv", "key-vk")})
-        cards.assert_not_called()
-
-    def test_open_studio_flag_opens_cards_in_default_browser(self):
-        info = BroadcastInfo("vk", "channel/sl_1", "admin", True)
-        args = self._args()
-        args.open_studio = True
-        buf = io.StringIO()
-        with mock.patch.object(setup, "STATE_PATH", self.state_path), \
-                mock.patch.object(setup, "LOG_PATH", self.log_path), \
-                mock.patch.object(setup, "build_platforms", return_value=self.platforms), \
-                mock.patch("streamplanner_core.create_broadcasts", return_value=({"vk": info}, {})), \
-                mock.patch.object(setup, "open_stream_cards") as cards, \
-                mock.patch.object(setup, "schedule_golive", return_value="task"), \
-                mock.patch.object(setup.obs_targets, "update_targets", return_value={}), \
-                contextlib.redirect_stdout(buf):
-            rc = setup.run_create(args)
-        self.assertEqual(rc, 0)
-        cards.assert_called_once_with({"vk": info})
-        existing = setup.load_existing_event(
-            self.state_path, "sunday", datetime.datetime(2027, 1, 1, 10, 0))
-        self.assertIn("vk", existing)
+        self.assertFalse(hasattr(setup, "open_stream_cards"))
+        self.assertFalse(hasattr(setup, "webbrowser"))
 
     def test_partial_failure_still_updates_obs_and_task(self):
         info = BroadcastInfo("youtube", "yt-1", "admin", True)
-        rc, out, update, _ = self._run(lambda *a, **k: ({"youtube": info}, {"vk": "quota"}))
+        rc, out, update = self._run(lambda *a, **k: ({"youtube": info}, {"vk": "quota"}))
         self.assertEqual(rc, 1)
         self.assertIn('"step": "obs", "state": "done"', out)
         self.assertIn('"step": "task", "state": "done"', out)
@@ -144,7 +115,6 @@ class TestRunCreate(unittest.TestCase):
                 mock.patch.object(setup, "LOG_PATH", self.log_path), \
                 mock.patch.object(setup, "build_platforms", return_value=self.platforms), \
                 mock.patch("streamplanner_core.create_broadcasts", return_value=({"vk": info}, {})), \
-                mock.patch.object(setup, "open_stream_cards"), \
                 mock.patch.object(setup, "schedule_golive", return_value="task"), \
                 mock.patch.object(setup.obs_targets, "update_targets",
                                   side_effect=RuntimeError("OBS busy")), \
@@ -166,7 +136,6 @@ class TestRunCreate(unittest.TestCase):
                 mock.patch.object(setup, "LOG_PATH", self.log_path), \
                 mock.patch.object(setup, "build_platforms", return_value=self.platforms), \
                 mock.patch("streamplanner_core.create_broadcasts", side_effect=fake_create), \
-                mock.patch.object(setup, "open_stream_cards"), \
                 mock.patch.object(setup, "schedule_golive", return_value="task"), \
                 mock.patch.object(setup.obs_targets, "update_targets", return_value={}):
             setup.run_create(self._args())
