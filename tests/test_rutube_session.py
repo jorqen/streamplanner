@@ -28,10 +28,22 @@ def _resp(status=200, cookies=None, body=None):
 
 
 class TestRutubeSession(unittest.TestCase):
-    def _live(self, tmp):
+    def _live(self, tmp, browser_recapture=True):
         path = os.path.join(tmp, "rutube-session.json")
         _write_session(path, "old")
-        return rutube_live.RutubeLive(session_path=path, http=mock.Mock()), path
+        return rutube_live.RutubeLive(session_path=path, http=mock.Mock(),
+                                      browser_recapture=browser_recapture), path
+
+    def test_default_never_recaptures_via_browser(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            live, _ = self._live(tmp, browser_recapture=False)
+            live._http.request.return_value = _resp(403)
+            live._refresh = mock.Mock(return_value=False)
+            with mock.patch.object(rutube_live, "capture_session") as cap:
+                for _ in range(2):
+                    with self.assertRaises(rutube_live.SessionExpired):
+                        live._request("GET", "v2/video/stream/x/")
+            cap.assert_not_called()
 
     def test_multipass_refresh_updates_cookies(self):
         with tempfile.TemporaryDirectory() as tmp:

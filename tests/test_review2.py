@@ -82,15 +82,24 @@ class TestReview2(unittest.TestCase):
     def test_http_3xx_is_not_ok(self):
         self.assertFalse(http_api.HttpResponse(302, [], b"").ok)
 
-    def test_vk_renew_uses_instance_session_path(self):
+    def test_vk_renew_uses_http_cookies_without_browser_and_instance_path(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "vk.json")
             with open(path, "w", encoding="utf-8") as fh:
-                json.dump({"web_token": "w"}, fh)
+                json.dump({"web_token": "w", "cookies": {"remixsid": "sid"}, "device_id": "dev"}, fh)
             live = vk_live.VKLive(session_path=path, http=mock.Mock())
+            r1 = mock.Mock(status_code=200, cookies={})
+            r1.json.return_value = [{"access_token": "fresh-web", "expires": 9999999999}]
+            r2 = mock.Mock(status_code=200, cookies={})
+            r2.json.return_value = {"access_token": "fresh-live", "expires_in": 2592000}
+            live._http.request.side_effect = [r1, r2]
             with mock.patch.object(vk_live, "capture_tokens", side_effect=RuntimeError("no browser")) as cap:
-                self.assertFalse(live._renew_session())
-            cap.assert_called_once_with(path)
+                self.assertTrue(live._renew_session())
+            cap.assert_not_called()
+            with open(path, encoding="utf-8") as fh:
+                saved = json.load(fh)
+            self.assertEqual(saved["web_token"], "fresh-web")
+            self.assertEqual(saved["live_token"], "fresh-live")
 
     def test_golive_main_self_deletes_on_success(self):
         with mock.patch.object(golive, "run_golive", return_value=True), \

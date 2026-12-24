@@ -45,13 +45,26 @@ class TestYouTubeOAuth(unittest.TestCase):
             self.assertEqual(saved["refresh_token"], "refresh")
             self.assertNotIn("client_secret", json.dumps(saved))
 
-    def test_invalid_grant_triggers_reauthentication_once(self):
-        import time
+    def test_invalid_grant_default_does_not_reauthenticate_in_browser(self):
         with tempfile.TemporaryDirectory() as tmp:
             client_path, token_path = self._files(tmp)
             http = mock.Mock()
             http.request.return_value = _resp(400, text='{"error": "invalid_grant"}')
             oauth = YouTubeOAuth(client_path, token_path, http=http)
+            with mock.patch.object(oauth, "authenticate") as auth, \
+                    mock.patch("youtube_oauth.webbrowser") as wb_mod:
+                with self.assertRaises(RuntimeError):
+                    oauth.access_token()
+            auth.assert_not_called()
+            wb_mod.open.assert_not_called()
+
+    def test_invalid_grant_triggers_reauthentication_once_when_allowed(self):
+        import time
+        with tempfile.TemporaryDirectory() as tmp:
+            client_path, token_path = self._files(tmp)
+            http = mock.Mock()
+            http.request.return_value = _resp(400, text='{"error": "invalid_grant"}')
+            oauth = YouTubeOAuth(client_path, token_path, http=http, allow_browser_reauth=True)
 
             def fake_auth():
                 with open(token_path, "w", encoding="utf-8") as handle:
@@ -67,7 +80,7 @@ class TestYouTubeOAuth(unittest.TestCase):
             client_path, token_path = self._files(tmp)
             http = mock.Mock()
             http.request.return_value = _resp(400, text='{"error": "invalid_grant"}')
-            oauth = YouTubeOAuth(client_path, token_path, http=http)
+            oauth = YouTubeOAuth(client_path, token_path, http=http, allow_browser_reauth=True)
             with mock.patch.object(oauth, "authenticate",
                                    side_effect=RuntimeError("нет браузера")) as auth:
                 for _ in range(2):

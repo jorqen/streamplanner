@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 """VK Video: создание и запуск временных одноразовых трансляций через внутренний
 API vkvideo.ru (разрешение пользователя 20.11.2026). Обложка — официальный
-метод через библиотеку vk-api. Секреты хранятся только в
+метод через библиотеку vk-api. Штатное обновление токенов идёт только по HTTP
+(cookies -> web_token -> live_token) без браузера; браузерный capture-tokens —
+только явная ручная команда для первичного заполнения cookies. Секреты хранятся в
 %LOCALAPPDATA%\\StreamPlanner\\vk-session.json и vk-api-token.json.
 """
 import argparse
@@ -22,7 +24,14 @@ SESSION_PATH = os.path.join(
 )
 APPSDK = "https://apisdk.live.vkvideo.ru"
 OAUTH_URL = APPSDK + "/oauth/vk/token/standalone"
+WEB_TOKEN_URL = "https://vkvideo.ru/al_video.php?act=web_token"
+VK_SITE_URL = "https://vkvideo.ru/"
 DEFAULT_APP_ID = "53729707"
+VIDEO_APP_ID = "52461373"
+DEFAULT_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
 DEFAULT_SERVER = "rtmp://vsu.mycdn.me/input/"
 KNOWN_CHANNELS = {226905947: "channel34480869"}
 
@@ -56,6 +65,11 @@ class VKLive:
         self._http = http or http_api
         self._renew_attempted = False
         self._loaded = False
+        self._web_token = ""
+        self._cookies = {}
+        self._user_agent = DEFAULT_UA
+        self._video_token = None
+        self._video_token_expires = 0
 
     def _ensure_loaded(self):
         if not self._loaded:
@@ -65,14 +79,32 @@ class VKLive:
     def _load(self):
         if not os.path.exists(self._session_path):
             raise VKSessionExpired(
-                "сессия VK не найдена — откройте vkvideo.ru в браузере с расширением Kimi WebBridge и повторите")
+                "сессия VK не найдена — выполните vk_live.py capture-tokens один раз для заполнения cookies")
         with open(self._session_path, encoding="utf-8") as fh:
             data = json.load(fh)
-        self._web_token = data["web_token"]
+        self._web_token = data.get("web_token") or ""
+        self._cookies = data.get("cookies") or {}
+        self._user_agent = data.get("user_agent") or DEFAULT_UA
+        self._video_token = data.get("video_token")
+        self._video_token_expires = data.get("video_token_expires") or 0
         self._device_id = data.get("device_id") or str(uuid.uuid4())
         self._app_id = data.get("app_id") or DEFAULT_APP_ID
         self._live_token = data.get("live_token")
         self._live_token_expires = data.get("live_token_expires", 0)
+        self._loaded = True
+
+    def _update_file(self, extra):
+        data = {}
+        if os.path.exists(self._session_path):
+            with open(self._session_path, encoding="utf-8") as fh:
+                data = json.load(fh)
+        data.update(extra)
+        data.setdefault("device_id", self._device_id)
+        data.setdefault("app_id", self._app_id)
+        tmp = self._session_path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, ensure_ascii=False, indent=1)
+        os.replace(tmp, self._session_path)
 
     def reload(self):
         self._live_token = None
@@ -80,18 +112,57 @@ class VKLive:
         self._renew_attempted = False
         self._load()
 
+    def _http_app_token(self, app_id):
+        """Получить web_token для app_id через HTTP с сохранёнными cookies (без браузера)."""
+        self._ensure_loaded()
+        if not self._cookies.get("remixsid"):
+            raise VKSessionExpired("VK: в сессии нет cookies — выполните vk_live.py capture-tokens один раз")
+        cookie_header = "; ".join("%s=%s" % (k, v) for k, v in self._cookies.items())
+        resp = self._http.request("POST", WEB_TOKEN_URL,
+                                  form={"version": "1", "app_id": str(app_id)},
+                                  headers={
+                                      "Cookie": cookie_header,
+                                      "User-Agent": self._user_agent,
+                                      "Referer": VK_SITE_URL,
+                                      "X-Requested-With": "XMLHttpRequest",
+                                  }, budget=10, retries=1)
+        if resp.status_code != 200:
+            raise VKSessionExpired("VK: HTTP-запрос токена отклонён (HTTP %d)" % resp.status_code)
+        raw = resp.json()
+        el = raw[0] if isinstance(raw, list) and raw else raw
+        token = (el or {}).get("access_token") if isinstance(el, dict) else None
+        if not token:
+            raise VKSessionExpired("VK: HTTP-запрос токена вернул пустой ответ — cookies недействительны")
+        if getattr(resp, "cookies", None):
+            self._cookies.update(resp.cookies)
+        expires = (el or {}).get("expires") or (time.time() + 900)
+        fields = {"cookies": self._cookies, "user_agent": self._user_agent}
+        if str(app_id) == str(DEFAULT_APP_ID):
+            self._web_token = token
+            fields["web_token"] = token
+        else:
+            fields["video_token"] = token
+            fields["video_token_expires"] = expires
+            self._video_token = token
+            self._video_token_expires = expires
+        self._update_file(fields)
+        return token, expires
+
     def _renew_session(self):
+        """Обновить live_token по HTTP через cookies (без запуска браузера)."""
         if self._renew_attempted:
             return False
         self._renew_attempted = True
         try:
-            capture_tokens(self._session_path)
+            self._http_app_token(DEFAULT_APP_ID)
+            self._oauth()
         except Exception:
             return False
-        self.reload()
         return True
 
     def _oauth(self):
+        if not self._web_token:
+            raise VKSessionExpired("VK: пустой web_token — выполните HTTP-обновление сессии")
         resp = self._http.request("POST", OAUTH_URL, form={
             "access_token": self._web_token,
             "device_id": self._device_id,
@@ -103,15 +174,14 @@ class VKLive:
         body = resp.json()
         token = body.get("access_token") or body.get("token")
         if not token:
-            raise VKSessionExpired("VK: ответ oauth без токена — выполните capture-tokens")
+            raise VKSessionExpired("VK: ответ oauth без токена")
         self._live_token = token
-        with open(self._session_path, encoding="utf-8") as fh:
-            data = json.load(fh)
-        data["live_token"] = token
-        if body.get("expires_in"):
-            data["live_token_expires"] = time.time() + int(body["expires_in"])
-        with open(self._session_path, "w", encoding="utf-8") as fh:
-            json.dump(data, fh, ensure_ascii=False, indent=1)
+        self._live_token_expires = time.time() + int(body.get("expires_in") or 0) if body.get("expires_in") else 0
+        fields = {"web_token": self._web_token, "live_token": token,
+                  "live_token_expires": self._live_token_expires}
+        if body.get("refresh_token"):
+            fields["live_refresh_token"] = body["refresh_token"]
+        self._update_file(fields)
 
     def _request(self, method, path, *, data=None, params=None, retry=True):
         self._ensure_loaded()
@@ -194,13 +264,23 @@ class VKLive:
             raise VKError("VK: у карточки нет ключа потока")
         return creds.get("streamServer") or DEFAULT_SERVER, key
 
+    def _official_video_token(self):
+        """Токен для методов video.*: из HTTP по cookies (app 52461373) или резервный файл."""
+        self._ensure_loaded()
+        if self._video_token and self._video_token_expires > time.time() + 120:
+            return self._video_token
+        try:
+            token, _ = self._http_app_token(VIDEO_APP_ID)
+            return token
+        except Exception:
+            token_path = os.path.join(os.path.dirname(self._session_path), "vk-api-token.json")
+            with open(token_path, encoding="utf-8") as fh:
+                return json.load(fh)["token"]
+
     def set_thumbnail(self, group_id, video_id, image_path):
         """Обложка видео через готовый метод vk-api (getThumbUploadUrl +
-        upload + saveUploadedThumb)."""
-        self._ensure_loaded()
-        token_path = os.path.join(os.path.dirname(self._session_path), "vk-api-token.json")
-        with open(token_path, encoding="utf-8") as fh:
-            token = json.load(fh)["token"]
+        upload + saveUploadedThumb) со свежим HTTP-токеном video.*."""
+        token = self._official_video_token()
         api = vk_api.VkApi(token=token, api_version="5.199").get_api()
         return vk_api.VkUpload(api).thumb_video(
             image_path, owner_id=-abs(group_id), video_id=int(video_id))
@@ -284,8 +364,26 @@ def capture_tokens(session_path=SESSION_PATH):
     if not raw:
         raise VKError("не удалось получить токен vkvideo.ru — войдите в аккаунт в браузере")
     data = json.loads(raw)
-    payload = {"web_token": data["token"], "device_id": str(uuid.uuid4()),
-               "app_id": DEFAULT_APP_ID, "captured_at": time.time()}
+    cookies = {}
+    try:
+        ck_data = wb.call("cdp", {"method": "Network.getAllCookies", "params": {}})
+        for c in ck_data.get("cookies", []):
+            domain = c.get("domain", "")
+            if any(part in domain for part in ("vk.ru", "vk.com", "vkvideo.ru")):
+                cookies[c["name"]] = c.get("value", "")
+        ua = wb.evaluate("navigator.userAgent") or DEFAULT_UA
+    except Exception:
+        ua = DEFAULT_UA
+    existing = {}
+    if os.path.exists(session_path):
+        with open(session_path, encoding="utf-8") as fh:
+            existing = json.load(fh)
+    merged_cookies = existing.get("cookies") or {}
+    merged_cookies.update(cookies)
+    payload = dict(existing)
+    payload.update({"web_token": data["token"], "device_id": str(uuid.uuid4()),
+                    "app_id": DEFAULT_APP_ID, "captured_at": time.time(),
+                    "cookies": merged_cookies, "user_agent": ua})
     os.makedirs(os.path.dirname(session_path), exist_ok=True)
     with open(session_path, "w", encoding="utf-8") as fh:
         json.dump(payload, fh, ensure_ascii=False, indent=1)
@@ -295,9 +393,16 @@ def capture_tokens(session_path=SESSION_PATH):
 def main():
     parser = argparse.ArgumentParser(description="VK Video live API")
     sub = parser.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("capture-tokens", help="обновить токен из браузера через WebBridge")
+    sub.add_parser("refresh-session", help="обновить токен VK по HTTP через cookies (без браузера)")
+    sub.add_parser("capture-tokens", help="ручной перезахват cookies/токена из браузера через WebBridge")
     sub.add_parser("channels", help="список управляемых каналов")
     args = parser.parse_args()
+    if args.cmd == "refresh-session":
+        live = VKLive()
+        if not live._renew_session():
+            raise SystemExit("VK: HTTP-обновление не удалось — выполните vk_live.py capture-tokens")
+        print("сессия VK обновлена по HTTP без браузера")
+        return 0
     if args.cmd == "capture-tokens":
         capture_tokens()
         return 0

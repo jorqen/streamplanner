@@ -2,8 +2,9 @@
 """Локальный OAuth 2.0 для официального YouTube Data API v3.
 
 Клиент и токены хранятся только в %LOCALAPPDATA%/StreamPlanner/.
-При отзыве refresh-токена (invalid_grant) программа сама проходит вход
-в браузере через WebBridge или в браузере по умолчанию вручную. Секреты не печатаются.
+Штатный путь — только API: access_token обновляется по refresh_token без
+браузера. Повторная авторизация запускается только явно (CLI auth или
+allow_browser_reauth=True): в системном браузере вручную или с WebBridge.
 """
 import json
 import os
@@ -70,10 +71,12 @@ class _ConsentDriver:
 
 
 class YouTubeOAuth:
-    def __init__(self, client_path=CLIENT_PATH, token_path=TOKEN_PATH, http=None):
+    def __init__(self, client_path=CLIENT_PATH, token_path=TOKEN_PATH, http=None,
+                 allow_browser_reauth=False):
         self.client_path = client_path
         self.token_path = token_path
         self._http = http or http_api
+        self.allow_browser_reauth = allow_browser_reauth
         self._reauth_attempted = False
 
     def _client(self):
@@ -105,7 +108,7 @@ class YouTubeOAuth:
             "grant_type": "refresh_token",
         })
         if resp.status_code != 200:
-            if self._is_revoked(resp) and self._reauthenticate():
+            if self._is_revoked(resp) and self.allow_browser_reauth and self._reauthenticate():
                 with open(self.token_path, encoding="utf-8") as handle:
                     return json.load(handle)["access_token"]
             if getattr(self, "_reauth_error", None):
@@ -122,6 +125,8 @@ class YouTubeOAuth:
         return resp.status_code == 400 and "invalid_grant" in resp.text
 
     def _reauthenticate(self):
+        if not self.allow_browser_reauth:
+            return False
         if self._reauth_attempted:
             return False
         self._reauth_attempted = True
@@ -147,7 +152,7 @@ class YouTubeOAuth:
                 "YouTube OAuth: авторизован не тот аккаунт Google "
                 "(канал %s вместо %s)" % (actual or "неизвестен", expected))
 
-    def authenticate(self):
+    def authenticate(self, assisted=False):
         client = self._client()
         server = HTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
         server.timeout = 2
@@ -177,9 +182,12 @@ class YouTubeOAuth:
 
         server.RequestHandlerClass = Handler
         driver = None
-        try:
-            driver = _ConsentDriver(url, client.get("account_hint", ""))
-        except Exception:
+        if assisted:
+            try:
+                driver = _ConsentDriver(url, client.get("account_hint", ""))
+            except Exception:
+                driver = None
+        if driver is None:
             webbrowser.open(url)
         deadline = time.time() + AUTH_TIMEOUT
         try:
@@ -208,8 +216,11 @@ class YouTubeOAuth:
 
 if __name__ == "__main__":
     import sys
-    if sys.argv[1:] == ["auth"]:
-        YouTubeOAuth().authenticate()
+    if sys.argv[1:] and sys.argv[1] == "auth" and len(sys.argv) <= 3:
+        assisted = sys.argv[2:] == ["--assisted"]
+        if len(sys.argv) > 2 and not assisted:
+            raise SystemExit("Неизвестный флаг: допустим только --assisted")
+        YouTubeOAuth().authenticate(assisted=assisted)
         print("YouTube OAuth настроен")
     else:
-        raise SystemExit("Использование: python scripts/youtube_oauth.py auth")
+        raise SystemExit("Использование: python scripts/youtube_oauth.py auth [--assisted]")

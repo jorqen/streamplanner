@@ -105,7 +105,24 @@ class TestRunCreate(unittest.TestCase):
         self.assertIn('"step": "task", "state": "done"', out)
         self.assertIn('"step": "finish", "ok": true', out)
         update.assert_called_once_with({"VK": ("rtmp://srv", "key-vk")})
-        cards.assert_called_once()
+        cards.assert_not_called()
+
+    def test_open_studio_flag_opens_cards_in_default_browser(self):
+        info = BroadcastInfo("vk", "channel/sl_1", "admin", True)
+        args = self._args()
+        args.open_studio = True
+        buf = io.StringIO()
+        with mock.patch.object(setup, "STATE_PATH", self.state_path), \
+                mock.patch.object(setup, "LOG_PATH", self.log_path), \
+                mock.patch.object(setup, "build_platforms", return_value=self.platforms), \
+                mock.patch("streamplanner_core.create_broadcasts", return_value=({"vk": info}, {})), \
+                mock.patch.object(setup, "open_stream_cards") as cards, \
+                mock.patch.object(setup, "schedule_golive", return_value="task"), \
+                mock.patch.object(setup.obs_targets, "update_targets", return_value={}), \
+                contextlib.redirect_stdout(buf):
+            rc = setup.run_create(args)
+        self.assertEqual(rc, 0)
+        cards.assert_called_once_with({"vk": info})
         existing = setup.load_existing_event(
             self.state_path, "sunday", datetime.datetime(2027, 1, 1, 10, 0))
         self.assertIn("vk", existing)

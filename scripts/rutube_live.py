@@ -35,9 +35,10 @@ class SessionExpired(RutubeError):
 
 
 class RutubeLive:
-    def __init__(self, session_path=SESSION_PATH, http=None):
+    def __init__(self, session_path=SESSION_PATH, http=None, browser_recapture=False):
         self._session_path = session_path
         self._http = http or http_api
+        self._browser_recapture = browser_recapture
         self._refresh_attempted = False
         self._recapture_attempted = False
         self._loaded = False
@@ -118,6 +119,8 @@ class RutubeLive:
         return True
 
     def _recapture(self):
+        if not self._browser_recapture:
+            return False
         if self._recapture_attempted:
             return False
         self._recapture_attempted = True

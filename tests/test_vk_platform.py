@@ -107,6 +107,22 @@ class TestVKLiveTransport(unittest.TestCase):
             upload_cls.return_value.thumb_video.assert_called_once_with(
                 "cover.jpg", owner_id=-226905947, video_id=456)
 
+    def test_thumbnail_prefers_http_video_token_without_browser(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "vk-session.json")
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump({"cookies": {"remixsid": "sid"}, "device_id": "d"}, fh)
+            http = mock.Mock()
+            r = mock.Mock(status_code=200, cookies={})
+            r.json.return_value = [{"access_token": "video-tok-http", "expires": 4102444800}]
+            http.request.return_value = r
+            with mock.patch.object(vk_live.vk_api, "VkApi") as api_cls, \
+                    mock.patch.object(vk_live.vk_api, "VkUpload") as upload_cls:
+                VKLive(session_path=path, http=http).set_thumbnail(226905947, 456, "cover.jpg")
+            self.assertEqual(api_cls.call_args.kwargs["token"], "video-tok-http")
+            upload_cls.return_value.thumb_video.assert_called_once_with(
+                "cover.jpg", owner_id=-226905947, video_id=456)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,8 +2,8 @@
 """Прямой вывод трансляций в эфир в назначенное время.
 
 Запускается разовой задачей Windows Task Scheduler, созданной кнопкой
-«Создать трансляции». Берёт ID карточек из app-state.json и отправляет один
-API-запрос старта на каждую площадку (ретраи внутри http_api — до 10 с).
+«Создать трансляции». Берёт ID карточек из app-state.json и параллельно шлёт
+API-запросы старта на каждую площадку — только API, без запуска браузера.
 После успешного запуска задача самоудаляется.
 
 Запуск: python streamplanner_golive.py --when "YYYY-MM-DD HH:MM" [--task-name "..."]
@@ -49,27 +49,39 @@ def load_event(when):
     return {}
 
 
+def _start_platform(factory, broadcast_id):
+    factory().go_live(broadcast_id)
+
+
 def run_golive(when):
-    event = load_event(when)
-    if not event:
-        log("Нет созданных карточек на %s" % when.strftime("%d.%m.%Y %H:%M"))
-        return False
+    from concurrent.futures import ThreadPoolExecutor
     from youtube_live import YouTubePlatform
     from vk_live import VKPlatform
     from rutube_live import RutubePlatform
 
+    event = load_event(when)
+    if not event:
+        log("Нет созданных карточек на %s" % when.strftime("%d.%m.%Y %H:%M"))
+        return False
+
     builders = {"vk": VKPlatform, "rutube": RutubePlatform, "youtube": YouTubePlatform}
+    jobs = [(name, event[name], builders[name]) for name in ("youtube", "vk", "rutube")
+            if event.get(name)]
+    if not jobs:
+        log("Нет ID карточек для запуска на %s" % when.strftime("%d.%m.%Y %H:%M"))
+        return False
+
     ok = True
-    for name, factory in builders.items():
-        broadcast_id = event.get(name)
-        if not broadcast_id:
-            continue
-        try:
-            factory().go_live(broadcast_id)
-            log("%s: запрос вывода в эфир выполнен" % name.capitalize())
-        except Exception as exc:  # noqa: BLE001 — пробуем остальные площадки
-            ok = False
-            log("%s: НЕ ГОТОВ — %s" % (name.capitalize(), exc))
+    with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
+        futures = {pool.submit(_start_platform, factory, bid): name
+                   for name, bid, factory in jobs}
+        for future, name in futures.items():
+            try:
+                future.result(timeout=90)
+                log("%s: запрос вывода в эфир выполнен" % name.capitalize())
+            except Exception as exc:  # noqa: BLE001 — остальные площадки не зависят от одной
+                ok = False
+                log("%s: НЕ ГОТОВ — %s" % (name.capitalize(), exc))
     return ok
 
 

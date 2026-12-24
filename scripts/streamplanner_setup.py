@@ -3,8 +3,9 @@
 
 Команда create:
   1. Создаёт карточки YouTube, VK и RUTUBE (или берёт уже сохранённые ID на
-     это же время из app-state.json).
-  2. Сохраняет ID в app-state.json и открывает страницы студий в браузере.
+     это же время из app-state.json) — только по API.
+  2. Сохраняет ID в app-state.json (в браузере страницы открываются только по
+     явному флагу --open-studio).
   3. При необходимости обновляет ключи OBS и ставит разовую задачу планировщика,
      которая в назначенное время запустит streamplanner_golive.py.
 
@@ -116,7 +117,7 @@ def build_golive_task_xml(when, task_name):
         '    <WakeToRun>true</WakeToRun>\n'
         '    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\n'
         '    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\n'
-        '    <ExecutionTimeLimit>PT30M</ExecutionTimeLimit>\n'
+        '    <ExecutionTimeLimit>PT5M</ExecutionTimeLimit>\n'
         '    <Hidden>false</Hidden>\n'
         '  </Settings>\n'
         '  <Actions>\n'
@@ -239,10 +240,11 @@ def run_create(args):
 
     if results:
         save_event(STATE_PATH, args.template, when, results)
-        try:
-            open_stream_cards(results)
-        except Exception as exc:
-            emit("Предупреждение: страницы студий не открылись — %s" % exc)
+        if getattr(args, "open_studio", False):
+            try:
+                open_stream_cards(results)
+            except Exception as exc:
+                emit("Предупреждение: страницы студий не открылись — %s" % exc)
 
     status_event("obs", state="start")
     try:
@@ -290,6 +292,8 @@ def main():
     p = sub.add_parser("create", help="создать карточки и задачу автозапуска")
     p.add_argument("--template", required=True)
     p.add_argument("--when", required=True, help='дата/время "YYYY-MM-DD HH:MM"')
+    p.add_argument("--open-studio", action="store_true",
+                   help="открыть страницы студий в браузере (по умолчанию не открываются)")
     args = parser.parse_args()
     return run_create(args)
 
