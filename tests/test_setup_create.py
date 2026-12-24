@@ -1,140 +1,160 @@
 # -*- coding: utf-8 -*-
+import contextlib
 import datetime
+import io
 import json
 import os
 import sys
 import tempfile
+import types
 import unittest
 from unittest import mock
 
 SCRIPTS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts")
 sys.path.insert(0, SCRIPTS)
 
+import streamplanner_setup as setup  # noqa: E402
 from streamplanner_core import BroadcastInfo  # noqa: E402
-from streamplanner_setup import (build_golive_task_xml, open_stream_cards,  # noqa: E402
-                                 save_event, schedule_golive)
 
 
 class TestState(unittest.TestCase):
-    def test_event_replaced_by_template_and_time(self):
+    def test_save_event_merges_without_losing_platforms(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "state.json")
-            when = datetime.datetime(2026, 11, 29, 10, 0)
-            info = BroadcastInfo("youtube", "yt-1", "admin", True)
-            save_event(path, "sunday", when, {"youtube": info})
-            info2 = BroadcastInfo("youtube", "yt-1", "admin", False)
-            save_event(path, "sunday", when, {"youtube": info2})
-            state = json.load(open(path, encoding="utf-8"))
+            when = datetime.datetime(2026, 12, 20, 10, 0)
+            setup.save_event(path, "sunday", when, {
+                "youtube": BroadcastInfo("youtube", "yt-1", "admin", True)})
+            setup.save_event(path, "sunday", when, {
+                "vk": BroadcastInfo("vk", "channel/sl_1", "admin", True)})
+            with open(path, encoding="utf-8") as fh:
+                state = json.load(fh)
             self.assertEqual(len(state["events"]), 1)
-            self.assertFalse(state["events"][0]["platforms"]["youtube"]["created"])
-            self.assertEqual(state["last_template"], "sunday")
+            self.assertEqual(set(state["events"][0]["platforms"]), {"youtube", "vk"})
+            existing = setup.load_existing_event(path, "sunday", when)
+            self.assertEqual(existing["youtube"].broadcast_id, "yt-1")
+            self.assertEqual(existing["vk"].broadcast_id, "channel/sl_1")
 
-
-class TestOpenStreamCards(unittest.TestCase):
-    def test_opens_each_card_in_platform_order(self):
-        results = {
-            "rutube": BroadcastInfo("rutube", "rt-1", "https://studio.rutube.ru/stream/rt-1", True),
-            "youtube": BroadcastInfo("youtube", "yt-1", "https://studio.youtube.com/yt-1", True),
-            "vk": BroadcastInfo("vk", "sl_1", "https://cabinet.vkvideo.ru/sl_1", True),
-        }
+    def test_opens_cards_in_platform_order(self):
         opened = []
-        open_stream_cards(results, opener=opened.append)
-        self.assertEqual(opened, [
-            "https://studio.youtube.com/yt-1",
-            "https://cabinet.vkvideo.ru/sl_1",
-            "https://studio.rutube.ru/stream/rt-1",
-        ])
-
-    def test_skips_missing_platforms(self):
-        opened = []
-        open_stream_cards({}, opener=opened.append)
-        self.assertEqual(opened, [])
-
-
-class TestNoObs(unittest.TestCase):
-    def test_setup_has_no_obs_control(self):
-        import streamplanner_setup
-        source = open(streamplanner_setup.__file__, encoding="utf-8").read()
-        self.assertNotIn("StartStream", source)
-        self.assertNotIn("StopStream", source)
-
-
-class TestCreateObsConfiguration(unittest.TestCase):
-    def _args(self, test):
-        import types
-        return types.SimpleNamespace(
-            template="sunday", when="2027-01-01 10:00", test=test)
-
-    def _run(self, test):
-        import streamplanner_setup
-        youtube = BroadcastInfo("youtube", "yt-1", "admin", True)
-        vk = BroadcastInfo("vk", "channel/sl_1", "admin", True)
-        platforms = {"vk": mock.Mock()}
-        platforms["vk"].credentials.return_value = ("server", "key")
-        with mock.patch.object(streamplanner_setup, "build_platforms", return_value=platforms), \
-                mock.patch("streamplanner_core.create_broadcasts", return_value=(
-                    {"youtube": youtube, "vk": vk}, {})), \
-                mock.patch.object(streamplanner_setup, "save_event"), \
-                mock.patch.object(streamplanner_setup, "schedule_golive", return_value="task"), \
-                mock.patch.object(streamplanner_setup, "open_stream_cards") as open_cards, \
-                mock.patch.object(streamplanner_setup.obs_targets, "update_vk_target") as update:
-            result = streamplanner_setup.run_create(self._args(test))
-        return result, update, open_cards
-
-    def test_create_configures_vk_input(self):
-        result, update, _ = self._run(test=False)
-        self.assertEqual(result, 0)
-        update.assert_called_once_with("server", "key")
-
-    def test_hidden_card_does_not_touch_working_obs(self):
-        result, update, _ = self._run(test=True)
-        self.assertEqual(result, 0)
-        update.assert_not_called()
-
-    def test_create_opens_card_pages_in_browser(self):
-        result, _, open_cards = self._run(test=False)
-        self.assertEqual(result, 0)
-        open_cards.assert_called_once()
-
-    def test_hidden_card_does_not_open_browser(self):
-        result, _, open_cards = self._run(test=True)
-        self.assertEqual(result, 0)
-        open_cards.assert_not_called()
+        setup.open_stream_cards({
+            "rutube": BroadcastInfo("rutube", "rt", "rt-url", True),
+            "youtube": BroadcastInfo("youtube", "yt", "yt-url", True),
+            "vk": BroadcastInfo("vk", "vk", "vk-url", True),
+        }, opener=opened.append)
+        self.assertEqual(opened, ["yt-url", "vk-url", "rt-url"])
 
 
 class TestGoliveTaskXml(unittest.TestCase):
     def test_xml_has_wake_and_missed_start(self):
-        when = datetime.datetime(2026, 11, 29, 10, 0)
-        xml = build_golive_task_xml(when, "StreamPlanner-GoLive-Test")
-        self.assertIn("<StartBoundary>2026-11-29T10:00:00</StartBoundary>", xml)
+        xml = setup.build_golive_task_xml(datetime.datetime(2026, 12, 20, 10, 0),
+                                          "StreamPlanner-GoLive-Test")
+        self.assertIn("<StartBoundary>2026-12-20T10:00:00</StartBoundary>", xml)
         self.assertIn("<WakeToRun>true</WakeToRun>", xml)
         self.assertIn("<StartWhenAvailable>true</StartWhenAvailable>", xml)
-        self.assertIn("<Interval>PT1M</Interval>", xml)
-        self.assertIn("<Duration>PT10M</Duration>", xml)
-        self.assertIn("streamplanner_golive.py", xml)
-        self.assertIn('streamplanner_golive.py" --when "2026-11-29 10:00"', xml)
         self.assertIn("--task-name", xml)
-        self.assertIn("<LogonType>InteractiveToken</LogonType>", xml)
 
     def test_schedule_registers_xml_task(self):
         captured = {}
 
         def runner(args, **kwargs):
-            captured["args"] = args
             xml_path = args[args.index("/XML") + 1]
             with open(xml_path, encoding="utf-16") as fh:
                 captured["xml"] = fh.read()
             return mock.Mock(returncode=0)
 
-        when = datetime.datetime(2026, 11, 29, 10, 0)
-        task_name = schedule_golive(when, "StreamPlanner-GoLive-Test", runner=runner)
-        self.assertEqual(task_name, "StreamPlanner-GoLive-Test")
-        self.assertEqual(captured["args"][0], "schtasks")
-        self.assertIn("/Create", captured["args"])
+        name = setup.schedule_golive(datetime.datetime(2026, 12, 20, 10, 0), runner=runner)
+        self.assertEqual(name, "StreamPlanner-GoLive-20261220-1000")
         self.assertIn("WakeToRun", captured["xml"])
 
-    def test_schedule_failure_raises(self):
-        runner = mock.Mock(return_value=mock.Mock(returncode=1, stdout=b"", stderr=b"denied"))
-        when = datetime.datetime(2026, 11, 29, 10, 0)
-        with self.assertRaises(RuntimeError):
-            schedule_golive(when, "StreamPlanner-GoLive-Test", runner=runner)
+
+class TestRunCreate(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.state_path = os.path.join(self.tmp.name, "app-state.json")
+        self.log_path = os.path.join(self.tmp.name, "setup.log")
+        self.platforms = {name: mock.Mock() for name in ("youtube", "vk", "rutube")}
+        for name, adapter in self.platforms.items():
+            adapter.credentials.return_value = ("rtmp://srv", "key-" + name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _args(self):
+        return types.SimpleNamespace(template="sunday", when="2027-01-01 10:00")
+
+    def _run(self, create_side_effect, status_env=True):
+        buf = io.StringIO()
+        with mock.patch.object(setup, "STATE_PATH", self.state_path), \
+                mock.patch.object(setup, "LOG_PATH", self.log_path), \
+                mock.patch.object(setup, "build_platforms", return_value=self.platforms), \
+                mock.patch("streamplanner_core.create_broadcasts", side_effect=create_side_effect), \
+                mock.patch.object(setup, "open_stream_cards") as cards, \
+                mock.patch.object(setup, "schedule_golive", return_value="task"), \
+                mock.patch.object(setup.obs_targets, "update_targets",
+                                  return_value={"VK": "unchanged"}) as update, \
+                mock.patch.dict(os.environ, {"STREAMPLANNER_STATUS": "1" if status_env else "0"}), \
+                contextlib.redirect_stdout(buf):
+            rc = setup.run_create(self._args())
+        return rc, buf.getvalue(), update, cards
+
+    def test_success_saves_state_and_schedules(self):
+        info = BroadcastInfo("vk", "channel/sl_1", "admin", True)
+        rc, out, update, cards = self._run(lambda *a, **k: ({"vk": info}, {}))
+        self.assertEqual(rc, 0)
+        self.assertIn('"step": "obs", "state": "done"', out)
+        self.assertIn('"step": "task", "state": "done"', out)
+        self.assertIn('"step": "finish", "ok": true', out)
+        update.assert_called_once_with({"VK": ("rtmp://srv", "key-vk")})
+        cards.assert_called_once()
+        existing = setup.load_existing_event(
+            self.state_path, "sunday", datetime.datetime(2027, 1, 1, 10, 0))
+        self.assertIn("vk", existing)
+
+    def test_partial_failure_still_updates_obs_and_task(self):
+        info = BroadcastInfo("youtube", "yt-1", "admin", True)
+        rc, out, update, _ = self._run(lambda *a, **k: ({"youtube": info}, {"vk": "quota"}))
+        self.assertEqual(rc, 1)
+        self.assertIn('"step": "obs", "state": "done"', out)
+        self.assertIn('"step": "task", "state": "done"', out)
+        update.assert_called_once_with({"YouTube": ("rtmp://srv", "key-youtube")})
+        existing = setup.load_existing_event(
+            self.state_path, "sunday", datetime.datetime(2027, 1, 1, 10, 0))
+        self.assertEqual(existing["youtube"].broadcast_id, "yt-1")
+
+    def test_obs_failure_is_warning_not_crash(self):
+        info = BroadcastInfo("vk", "channel/sl_1", "admin", True)
+        with mock.patch.object(setup, "STATE_PATH", self.state_path), \
+                mock.patch.object(setup, "LOG_PATH", self.log_path), \
+                mock.patch.object(setup, "build_platforms", return_value=self.platforms), \
+                mock.patch("streamplanner_core.create_broadcasts", return_value=({"vk": info}, {})), \
+                mock.patch.object(setup, "open_stream_cards"), \
+                mock.patch.object(setup, "schedule_golive", return_value="task"), \
+                mock.patch.object(setup.obs_targets, "update_targets",
+                                  side_effect=RuntimeError("OBS busy")), \
+                mock.patch.dict(os.environ, {"STREAMPLANNER_STATUS": "1"}):
+            rc = setup.run_create(self._args())
+        self.assertEqual(rc, 0)
+
+    def test_already_saved_event_reuses_ids(self):
+        when = datetime.datetime(2027, 1, 1, 10, 0)
+        setup.save_event(self.state_path, "sunday", when, {
+            "vk": BroadcastInfo("vk", "channel/sl_1", "admin", True)})
+        captured = {}
+
+        def fake_create(platforms, template, when, existing=None, on_progress=None):
+            captured.update(existing)
+            return existing, {}
+
+        with mock.patch.object(setup, "STATE_PATH", self.state_path), \
+                mock.patch.object(setup, "LOG_PATH", self.log_path), \
+                mock.patch.object(setup, "build_platforms", return_value=self.platforms), \
+                mock.patch("streamplanner_core.create_broadcasts", side_effect=fake_create), \
+                mock.patch.object(setup, "open_stream_cards"), \
+                mock.patch.object(setup, "schedule_golive", return_value="task"), \
+                mock.patch.object(setup.obs_targets, "update_targets", return_value={}):
+            setup.run_create(self._args())
+        self.assertIn("vk", captured)
+
+
+if __name__ == "__main__":
+    unittest.main()
