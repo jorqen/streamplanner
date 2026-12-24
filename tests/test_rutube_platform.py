@@ -45,6 +45,23 @@ class TestRutubePlatform(unittest.TestCase):
             self.assertEqual(info.broadcast_id, "rt-1")
             self.assertEqual(client.set_thumbnail.call_count, 2)
 
+    def test_set_thumbnail_forwards_files_to_http(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "sess.json")
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump({"cookies": [{"name": "jwt", "value": "j"}]}, fh)
+            http = mock.Mock()
+            done = mock.Mock(status_code=200, ok=True, body=b'{"thumbnail_url": "https://pic/x.jpg"}')
+            done.json.return_value = {"thumbnail_url": "https://pic/x.jpg"}
+            http.request.return_value = done
+            live = RutubeLive(session_path=path, http=http)
+            live.set_thumbnail("rt-1", "cover.jpg")
+            call = http.request.call_args
+            self.assertEqual(call.args[0], "POST")
+            self.assertIn("video/rt-1/thumbnail/", call.args[1])
+            self.assertEqual(call.kwargs["files"],
+                             {"file": ("cover.jpg", "cover.jpg", "image/jpeg")})
+
     def test_go_live_is_single_call(self):
         client = mock.Mock()
         RutubePlatform(client=client).go_live("rt-1")

@@ -14,6 +14,7 @@ import sys
 import time
 import uuid
 
+import requests
 import vk_api
 
 import http_api
@@ -34,6 +35,15 @@ DEFAULT_UA = (
 )
 DEFAULT_SERVER = "rtmp://vsu.mycdn.me/input/"
 KNOWN_CHANNELS = {226905947: "channel34480869"}
+
+
+VK_THUMB_TIMEOUT = (10, 30)
+
+
+class _TimeoutSession(requests.Session):
+    def request(self, method, url, **kwargs):
+        kwargs.setdefault("timeout", VK_THUMB_TIMEOUT)
+        return super().request(method, url, **kwargs)
 
 
 class VKError(RuntimeError):
@@ -279,11 +289,21 @@ class VKLive:
 
     def set_thumbnail(self, group_id, video_id, image_path):
         """Обложка видео через готовый метод vk-api (getThumbUploadUrl +
-        upload + saveUploadedThumb) со свежим HTTP-токеном video.*."""
+        upload + saveUploadedThumb) со свежим HTTP-токеном video.* и жёстким
+        таймаутом HTTP-сессии, чтобы запрос не зависал бессрочно."""
         token = self._official_video_token()
-        api = vk_api.VkApi(token=token, api_version="5.199").get_api()
-        return vk_api.VkUpload(api).thumb_video(
-            image_path, owner_id=-abs(group_id), video_id=int(video_id))
+        session = _TimeoutSession()
+        upload_session = _TimeoutSession()
+        try:
+            api = vk_api.VkApi(
+                token=token, api_version="5.199", session=session).get_api()
+            upload = vk_api.VkUpload(api)
+            upload.http = upload_session
+            return upload.thumb_video(
+                image_path, owner_id=-abs(group_id), video_id=int(video_id))
+        finally:
+            session.close()
+            upload_session.close()
 
 
 def _vk_admin_url(video_id):

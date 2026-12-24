@@ -123,6 +123,39 @@ class TestVKLiveTransport(unittest.TestCase):
             upload_cls.return_value.thumb_video.assert_called_once_with(
                 "cover.jpg", owner_id=-226905947, video_id=456)
 
+    def test_thumbnail_uses_timeout_sessions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self._session(tmp)
+            with open(os.path.join(tmp, "vk-api-token.json"), "w", encoding="utf-8") as fh:
+                json.dump({"token": "official"}, fh)
+            created_sessions = []
+
+            class FakeSession:
+                def __init__(self):
+                    self.closed = False
+                    created_sessions.append(self)
+
+                def close(self):
+                    self.closed = True
+
+            with mock.patch.object(vk_live, "_TimeoutSession", side_effect=FakeSession), \
+                    mock.patch.object(vk_live.vk_api, "VkApi") as api_cls, \
+                    mock.patch.object(vk_live.vk_api, "VkUpload") as upload_cls:
+                VKLive(session_path=path).set_thumbnail(226905947, 456, "cover.jpg")
+            self.assertEqual(len(created_sessions), 2)
+            self.assertIs(api_cls.call_args.kwargs["session"], created_sessions[0])
+            self.assertIs(upload_cls.return_value.http, created_sessions[1])
+            self.assertTrue(all(s.closed for s in created_sessions))
+
+    def test_timeout_session_sets_default_timeout(self):
+        sess = vk_live._TimeoutSession()
+        try:
+            with mock.patch("requests.sessions.Session.request") as req:
+                sess.request("POST", "https://example.com")
+            self.assertEqual(req.call_args.kwargs["timeout"], vk_live.VK_THUMB_TIMEOUT)
+        finally:
+            sess.close()
+
 
 if __name__ == "__main__":
     unittest.main()

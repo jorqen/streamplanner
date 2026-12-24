@@ -132,19 +132,21 @@ class RutubeLive:
         self._load()
         return True
 
-    def _request(self, method, path, *, json_body=None, params=None, retry=True):
+    def _request(self, method, path, *, json_body=None, params=None, files=None, retry=True):
         self._ensure_loaded()
         resp = self._http.request(
             method, STUDIO_API + path.lstrip("/"), params=params, json_body=json_body,
-            headers=self._headers(write=method.upper() != "GET"))
+            files=files, headers=self._headers(write=method.upper() != "GET"))
         if resp.status_code in (401, 403) and retry:
             if not self._refresh_attempted:
                 self._refresh_attempted = True
                 if self._refresh():
-                    return self._request(method, path, json_body=json_body, params=params, retry=False)
+                    return self._request(method, path, json_body=json_body, params=params,
+                                         files=files, retry=False)
             if self._recapture():
                 self._refresh()
-                return self._request(method, path, json_body=json_body, params=params, retry=False)
+                return self._request(method, path, json_body=json_body, params=params,
+                                     files=files, retry=False)
             raise SessionExpired("сессия RUTUBE недействительна — откройте studio.rutube.ru")
         if resp.status_code in (401, 403):
             raise SessionExpired("сессия RUTUBE недействительна — откройте studio.rutube.ru")

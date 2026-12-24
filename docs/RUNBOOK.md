@@ -36,7 +36,7 @@ Windows, которая в назначенное время запускает 
 - **VK**: `live_token` (30 суток) кэшируется и обновляется через `web_token`, а
   сам `web_token` запрашивается HTTP POST по сохранённым cookies (`remixsid`).
   Обложка ставится через `vk-api` `VkUpload.thumb_video` с HTTP-токеном видео
-  (`app_id=52461373`). Команды:
+  (`app_id=52461373`) и жёстким HTTP-таймаутом сессии (10/30 с). Команды:
   - `python scripts/vk_live.py refresh-session` — чистое HTTP-обновление без браузера;
   - `python scripts/vk_live.py capture-tokens` — редкий ручной перезахват cookies
     из браузера через WebBridge (если cookies истекли или сменился пароль VK).
@@ -87,8 +87,9 @@ python scripts\youtube_oauth.py auth
   любым браузером, где подключено расширение Kimi WebBridge (если расширение уже
   подключено — новый браузер не запускается). Иначе запускает браузер из
   `STREAMPLANNER_BROWSER`, `%LOCALAPPDATA%\StreamPlanner\browser.json`
-  (`{"command": "..."}`) или системный браузер по умолчанию. Карточки эфиров и
-  повторный OAuth-вход YouTube открываются в браузере по умолчанию.
+  (`{"command": "..."}`) или системный браузер по умолчанию.
+  Только явная команда `youtube_oauth.py auth` открывает страницу Google в
+  браузере по умолчанию; штатные создание и запуск эфира браузер не открывают.
 
 ## Сеть
 
