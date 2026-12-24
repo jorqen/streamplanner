@@ -65,7 +65,7 @@ class VKLive:
     def _load(self):
         if not os.path.exists(self._session_path):
             raise VKSessionExpired(
-                "сессия VK не найдена — откройте vkvideo.ru в Chrome и повторите")
+                "сессия VK не найдена — откройте vkvideo.ru в браузере с расширением Kimi WebBridge и повторите")
         with open(self._session_path, encoding="utf-8") as fh:
             data = json.load(fh)
         self._web_token = data["web_token"]
@@ -251,17 +251,23 @@ class VKPlatform:
 
 
 def capture_tokens(session_path=SESSION_PATH):
-    """Получить свежий web-токен vkvideo.ru из Chrome через Kimi WebBridge."""
+    """Получить свежий web-токен vkvideo.ru из браузера через Kimi WebBridge."""
     import wb
 
     wb.ensure_daemon()
-    tabs = wb.call("list_tabs").get("tabs", [])
+    try:
+        tabs = wb.call("list_browser_tabs").get("tabs", [])
+        connected = True
+    except Exception:
+        tabs = []
+        connected = False
     vk_tabs = [t for t in tabs if "vkvideo.ru" in t.get("url", "")]
     if vk_tabs:
         wb.call("attach_tab", {"tabId": vk_tabs[0]["tabId"]})
         time.sleep(1)
     else:
-        wb.ensure_chrome()
+        if not connected:
+            wb.ensure_browser()
         wb.navigate("https://vkvideo.ru/", new_tab=True)
         time.sleep(8)
     raw = wb.evaluate(r'''(async () => {
@@ -276,7 +282,7 @@ def capture_tokens(session_path=SESSION_PATH):
       return JSON.stringify({token: el.access_token});
     })()''')
     if not raw:
-        raise VKError("не удалось получить токен vkvideo.ru — войдите в аккаунт в Chrome")
+        raise VKError("не удалось получить токен vkvideo.ru — войдите в аккаунт в браузере")
     data = json.loads(raw)
     payload = {"web_token": data["token"], "device_id": str(uuid.uuid4()),
                "app_id": DEFAULT_APP_ID, "captured_at": time.time()}
@@ -289,7 +295,7 @@ def capture_tokens(session_path=SESSION_PATH):
 def main():
     parser = argparse.ArgumentParser(description="VK Video live API")
     sub = parser.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("capture-tokens", help="обновить токен из Chrome")
+    sub.add_parser("capture-tokens", help="обновить токен из браузера через WebBridge")
     sub.add_parser("channels", help="список управляемых каналов")
     args = parser.parse_args()
     if args.cmd == "capture-tokens":

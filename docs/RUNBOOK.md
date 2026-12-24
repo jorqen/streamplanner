@@ -47,7 +47,12 @@ python scripts\youtube_oauth.py auth
 - `youtube_live.py` / `youtube_oauth.py`, `vk_live.py`, `rutube_live.py` — адаптеры.
 - `obs_targets.py` — сверка и подмена ключей выводов в конфигах профиля OBS
   (с перезапуском OBS, только если ключи изменились).
-- `wb.py` — клиент Kimi WebBridge для обновления сессий платформ.
+- `wb.py` — клиент Kimi WebBridge для обновления сессий платформ. Работает с
+  любым браузером, где подключено расширение Kimi WebBridge (если расширение уже
+  подключено — новый браузер не запускается). Иначе запускает браузер из
+  `STREAMPLANNER_BROWSER`, `%LOCALAPPDATA%\StreamPlanner\browser.json`
+  (`{"command": "..."}`) или системный браузер по умолчанию. Карточки эфиров и
+  повторный OAuth-вход YouTube открываются в браузере по умолчанию.
 
 ## Сеть
 

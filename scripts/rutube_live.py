@@ -2,7 +2,7 @@
 """RUTUBE Studio: создание и запуск трансляций через внутренний JSON API
 (разрешение пользователя 20.11.2026). Сессия (куки jwt/refreshToken) хранится
 только в %LOCALAPPDATA%\\StreamPlanner\\rutube-session.json и обновляется через
-Multipass refresh или автоперезахват из Chrome через WebBridge.
+Multipass refresh или автоперезахват из браузера через WebBridge.
 """
 import argparse
 import datetime
@@ -49,7 +49,7 @@ class RutubeLive:
 
     def _load(self):
         if not os.path.exists(self._session_path):
-            raise SessionExpired("сессия RUTUBE не найдена — откройте studio.rutube.ru в Chrome")
+            raise SessionExpired("сессия RUTUBE не найдена — откройте studio.rutube.ru в браузере")
         with open(self._session_path, encoding="utf-8") as fh:
             data = json.load(fh)
         self._ua = data.get("user_agent") or DEFAULT_UA
@@ -258,19 +258,22 @@ class RutubePlatform:
 
 
 def _attach_rutube_tab(wb):
-    tabs = wb.call("list_browser_tabs").get("tabs", [])
+    try:
+        tabs = wb.call("list_browser_tabs").get("tabs", [])
+    except Exception:
+        tabs = []
     hit = next((t for t in tabs if "rutube.ru" in (t.get("url") or "")), None)
     if hit is not None:
         wb.call("attach_tab", {"tabId": hit["tabId"]})
         return
-    wb.ensure_chrome()
+    wb.ensure_browser()
     tab_id = wb.open_window(STUDIO_ORIGIN + "/")
     if tab_id:
         wb.call("attach_tab", {"tabId": tab_id})
 
 
 def capture_session(session_path=SESSION_PATH):
-    """Захватить куки studio.rutube.ru из Chrome через WebBridge."""
+    """Захватить куки studio.rutube.ru из браузера через WebBridge."""
     import wb
 
     wb.ensure_daemon()
@@ -282,7 +285,7 @@ def capture_session(session_path=SESSION_PATH):
         for c in data.get("cookies", []) if "rutube.ru" in c.get("domain", "")
     ]
     if not any(c["name"] == "refreshToken" for c in cookies):
-        raise SessionExpired("в Chrome нет куки refreshToken — войдите в studio.rutube.ru")
+        raise SessionExpired("в браузере нет куки refreshToken — войдите в studio.rutube.ru")
     payload = {"user_agent": wb.evaluate("navigator.userAgent") or DEFAULT_UA,
                "captured_at": time.time(), "cookies": cookies}
     os.makedirs(os.path.dirname(session_path), exist_ok=True)
@@ -294,7 +297,7 @@ def capture_session(session_path=SESSION_PATH):
 def main():
     parser = argparse.ArgumentParser(description="RUTUBE Studio live API")
     sub = parser.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("capture-session", help="обновить сессию из Chrome")
+    sub.add_parser("capture-session", help="обновить сессию из браузера через WebBridge")
     sub.add_parser("categories", help="список категорий")
     args = parser.parse_args()
     if args.cmd == "capture-session":

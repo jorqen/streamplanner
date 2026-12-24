@@ -3,7 +3,7 @@
 
 Клиент и токены хранятся только в %LOCALAPPDATA%/StreamPlanner/.
 При отзыве refresh-токена (invalid_grant) программа сама проходит вход
-в Chrome пользователя через WebBridge. Секреты не печатаются.
+в браузере через WebBridge или в браузере по умолчанию вручную. Секреты не печатаются.
 """
 import json
 import os
@@ -55,7 +55,7 @@ class _ConsentDriver:
     def __init__(self, url, hint=""):
         import wb
         wb.ensure_daemon()
-        wb.ensure_chrome()
+        wb.ensure_browser()
         self._wb = wb
         tab_id = wb.open_window(url)
         if tab_id:

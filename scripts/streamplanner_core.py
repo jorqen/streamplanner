@@ -34,11 +34,11 @@ _FRIENDLY_RULES = (
      "сама откроет страницу входа Google в браузере."),
     (("сессия rutube недействительна", "сессия не найдена", "sessionexpired",
       "refresh token"),
-     "вход в студию RUTUBE истёк. Откройте studio.rutube.ru в Chrome, "
-     "войдите в аккаунт и повторите."),
+     "вход в студию RUTUBE истёк. Откройте studio.rutube.ru в браузере "
+     "(где подключено расширение Kimi WebBridge), войдите в аккаунт и повторите."),
     (("сессия vk", "vkvideo", "capture-tokens"),
-     "вход в VK Video истёк. Откройте vkvideo.ru в Chrome, войдите в аккаунт "
-     "и повторите."),
+     "вход в VK Video истёк. Откройте vkvideo.ru в браузере "
+     "(где подключено расширение Kimi WebBridge), войдите в аккаунт и повторите."),
     (("apierror", "connectionerror", "connectionreset", "10054", "timed out",
       "timeout", "сеть:", "failed to establish", "name resolution", "curl:"),
      "нет связи с площадкой. Проверьте интернет и повторите."),
